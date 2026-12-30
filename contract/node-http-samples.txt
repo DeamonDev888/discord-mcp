@@ -1,0 +1,111 @@
+## init
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-cache
+Connection: keep-alive
+Date: Wed, 30 Dec 2026 17:59:01 GMT
+Transfer-Encoding: chunked
+
+event: message
+id: 48ab139a-c4f3-42d5-a9b5-2b126672a05e_1798653541876_0000_8it
+data: {"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{},"logging":{},"completions":{}},"serverInfo":{"name":"discord-mcp-server","version":"2.1.3"}},"jsonrpc":"2.0","id":1}
+
+
+## badenum
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-cache
+Connection: keep-alive
+Date: Wed, 30 Dec 2026 17:59:01 GMT
+Transfer-Encoding: chunked
+
+event: message
+id: d6be3107-9691-4424-8342-fa6ae0cf3185_1798653541934_0000_hub
+data: {"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"MCP error -32602: Tool 'gestion_boutons' parameter validation failed: action: Invalid enum value. Expected 'creer' | 'enregistrer', received 'bad'. Please check the parameter types and values according to the tool's schema."}}
+
+
+## missing
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-cache
+Connection: keep-alive
+Date: Wed, 30 Dec 2026 17:59:01 GMT
+Transfer-Encoding: chunked
+
+event: message
+id: 3f4ade8d-831f-4d1b-af89-8539b5b80dc1_1798653541990_0000_83h
+data: {"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"MCP error -32602: Tool 'gestion_messages' parameter validation failed: channelId: Required, limit: Number must be less than or equal to 100. Please check the parameter types and values according to the tool's schema."}}
+
+
+## ok
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-cache
+Connection: keep-alive
+Date: Wed, 30 Dec 2026 17:59:02 GMT
+Transfer-Encoding: chunked
+
+event: message
+id: c9352095-c4f1-422b-9594-142cbb6cf026_1798653542069_0000_nue
+data: {"result":{"content":[{"type":"text","text":"❌ Erreur: Expected the value to be a string or number"}]},"jsonrpc":"2.0","id":3}
+
+
+## notoken
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-cache
+Connection: keep-alive
+Date: Wed, 30 Dec 2026 17:59:02 GMT
+Transfer-Encoding: chunked
+
+event: message
+id: 720e6452-5353-4e2c-a7a5-ae9b1c19f746_1798653542145_0000_vk1
+data: {"result":{"content":[{"type":"text","text":"❌ Erreur: Token Discord non configuré ou invalide"}]},"jsonrpc":"2.0","id":3}
+
+
+## unknown
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-cache
+Connection: keep-alive
+Date: Wed, 30 Dec 2026 17:59:02 GMT
+Transfer-Encoding: chunked
+
+event: message
+id: 078763c0-0ccf-4f03-abeb-241ed4c3a286_1798653542203_0000_etd
+data: {"jsonrpc":"2.0","id":3,"error":{"code":-32601,"message":"MCP error -32601: Unknown tool: nope"}}
+
+
+## GET
+HTTP/1.1 400 Bad Request
+Date: Wed, 30 Dec 2026 17:59:02 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+No sessionId## /ping
+HTTP/1.1 200 OK
+Date: Wed, 30 Dec 2026 17:59:02 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+pong
+## /health
+HTTP/1.1 200 OK
+Content-Type: text/plain
+Date: Wed, 30 Dec 2026 17:59:02 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+✓ Ok
+## /ready
+HTTP/1.1 200 OK
+Content-Type: application/json
+Date: Wed, 30 Dec 2026 17:59:02 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"mode":"stateless","ready":1,"status":"ready","total":1}

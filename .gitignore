@@ -1,0 +1,11 @@
+/target/
+# Secrets et données d'exécution : ne jamais publier
+.env
+.env.*
+!.env.example
+/data/
+/logs/
+/downloads/
+/cache/
+/discord-status.json
+*.log
