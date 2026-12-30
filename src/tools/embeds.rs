@@ -31,6 +31,7 @@ pub const FIELD_VALUE_MAX: usize = 1024;
 pub const FOOTER_TEXT_MAX: usize = 2048;
 pub const AUTHOR_NAME_MAX: usize = 256;
 pub const TOTAL_EMBED_CHARS: usize = 2000;
+pub const FIELDS_MAX: usize = 25;
 
 const MAX_SEND_RETRIES: u32 = 3;
 const SEND_RETRY_DELAY_MS: u64 = 1000;
@@ -439,10 +440,7 @@ fn format_tags(tags: Option<&[Value]>) -> String {
         .join(" ")
 }
 
-fn generate_ascii_chart(chart_type: &str, data: &[f64]) -> String {
-    if chart_type != "sparkline" {
-        return "Graphique non supporté".to_string();
-    }
+fn generate_ascii_chart(chart_type: &str, data: &[f64], labels: &[String]) -> String {
     if data.is_empty() {
         return "```\n\n```".to_string();
     }
@@ -450,14 +448,65 @@ fn generate_ascii_chart(chart_type: &str, data: &[f64]) -> String {
     let max = data.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let min = data.iter().copied().fold(f64::INFINITY, f64::min);
     let range = max - min;
-    let points: String = data
-        .iter()
-        .map(|&v| {
-            let idx = if range == 0.0 { 0 } else { (((v - min) / range) * 7.0).round().clamp(0.0, 7.0) as usize };
-            blocks[idx]
-        })
-        .collect();
-    format!("```\n{points}\n```")
+    match chart_type {
+        "sparkline" => {
+            let points: String = data
+                .iter()
+                .map(|&v| {
+                    let idx = if range == 0.0 { 0 } else { (((v - min) / range) * 7.0).round().clamp(0.0, 7.0) as usize };
+                    blocks[idx]
+                })
+                .collect();
+            format!("```\n{points}\n```")
+        }
+        "line" => {
+            let points: String = data
+                .iter()
+                .map(|&v| {
+                    let idx = if range == 0.0 { 3 } else { (((v - min) / range) * 7.0).round().clamp(0.0, 7.0) as usize };
+                    blocks[idx]
+                })
+                .collect();
+            let delta = data.last().copied().unwrap_or(0.0) - data.first().copied().unwrap_or(0.0);
+            let sign = if delta >= 0.0 { "+" } else { "" };
+            format!("```\n{points}\nmin: {} | max: {} | Δ {sign}{}\n```", js::num(min), js::num(max), js::num(delta))
+        }
+        "bar" => {
+            let label_w = data
+                .iter()
+                .enumerate()
+                .map(|(i, _)| labels.get(i).map_or(2, |l| js::len(l)).min(16))
+                .max()
+                .unwrap_or(2);
+            let denom = if max <= 0.0 { 1.0 } else { max };
+            let rows: Vec<String> = data
+                .iter()
+                .enumerate()
+                .map(|(i, &v)| {
+                    let lbl = labels.get(i).map(String::as_str).unwrap_or("-");
+                    let lbl = js::pad_end(js::truncate(lbl, 16), label_w);
+                    let bar = create_progress_bar(v.max(0.0), denom, 12);
+                    format!("{lbl} │ {bar} {}", js::num(v))
+                })
+                .collect();
+            format!("```\n{}\n```", rows.join("\n"))
+        }
+        "pie" => {
+            let total: f64 = data.iter().copied().filter(|v| *v > 0.0).sum();
+            let denom = if total <= 0.0 { 1.0 } else { total };
+            let rows: Vec<String> = data
+                .iter()
+                .enumerate()
+                .map(|(i, &v)| {
+                    let lbl = labels.get(i).map(String::as_str).unwrap_or("Item");
+                    let pct = (v.max(0.0) / denom) * 100.0;
+                    format!("• {lbl}: {pct:.1}% ({})", js::num(v))
+                })
+                .collect();
+            format!("```\n{}\n```", rows.join("\n"))
+        }
+        _ => "Graphique non supporté".to_string(),
+    }
 }
 
 fn adapt_link_for_user(link: &Value, user_id: &str) -> String {
@@ -1564,31 +1613,59 @@ async fn creer_embed_inner(app: &Arc<App>, args: &Value) -> Result<String> {
         embed.insert("url".into(), json!(u));
     }
 
-    // Images (thumbnail, image) — validation stricte domaine de confiance
-    if let Some(th) = data_to_use.get("thumbnail").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
-        if !is_local_logo_url(th) {
-            return Ok(generate_guidance_message("thumbnail", th));
+    // Images (thumbnail, image) — validation stricte domaine de confiance + conversion SVG → PNG (256px)
+    let mut attachments: Vec<FilePart> = Vec::new();
+    for (field, size) in [("thumbnail", 256_u32), ("image", 256_u32)] {
+        if let Some(raw_url) = data_to_use.get(field).and_then(Value::as_str).filter(|s| !s.trim().is_empty()).map(str::to_string) {
+            if !is_local_logo_url(&raw_url) {
+                return Ok(generate_guidance_message(field, &raw_url));
+            }
+            if is_svg_url(&raw_url) {
+                match convert_svg_url_to_png(app, &raw_url, size).await {
+                    Ok((name, bytes)) => {
+                        embed.insert(field.into(), json!({ "url": format!("attachment://{name}") }));
+                        attachments.push(FilePart { name, bytes });
+                    }
+                    Err(e) => tracing::warn!("[EMBED] Échec conversion SVG {field}, ignoré: {e}"),
+                }
+            } else {
+                embed.insert(field.into(), json!({ "url": raw_url }));
+            }
         }
-        embed.insert("thumbnail".into(), json!({ "url": th }));
-    }
-    if let Some(img) = data_to_use.get("image").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
-        if !is_local_logo_url(img) {
-            return Ok(generate_guidance_message("image", img));
-        }
-        embed.insert("image".into(), json!({ "url": img }));
     }
 
-    // Raccourci cryptoLogo
-    if let Some(cl) = args.get("cryptoLogo").and_then(Value::as_object)
-        && let Some(sym) = cl.get("symbol").and_then(Value::as_str)
+    // Raccourci cryptoLogo (accepte "btc" ou { symbol, position, format })
+    let crypto_logo_spec = match args.get("cryptoLogo") {
+        Some(Value::String(s)) if !s.trim().is_empty() => Some((s.trim(), "thumbnail", "png")),
+        Some(Value::Object(cl)) => cl.get("symbol").and_then(Value::as_str).map(|s| {
+            (
+                s,
+                cl.get("position").and_then(Value::as_str).unwrap_or("thumbnail"),
+                cl.get("format").and_then(Value::as_str).unwrap_or("png"),
+            )
+        }),
+        _ => None,
+    };
+    if let Some((sym, position, fmt)) = crypto_logo_spec
         && let Some(info) = crypto_info(sym)
     {
-        let logo_url = if cl.get("format").and_then(Value::as_str) == Some("svg") {
-            info.logo.replace(".png", ".svg")
+        let raw_logo_url = if fmt == "svg" { info.logo.replace(".png", ".svg") } else { info.logo };
+        let logo_url = if is_svg_url(&raw_logo_url) {
+            let px = if matches!(position, "author" | "footer") { 64 } else { 256 };
+            match convert_svg_url_to_png(app, &raw_logo_url, px).await {
+                Ok((name, bytes)) => {
+                    attachments.push(FilePart { name: name.clone(), bytes });
+                    format!("attachment://{name}")
+                }
+                Err(e) => {
+                    tracing::warn!("[EMBED] Échec conversion SVG cryptoLogo: {e}");
+                    raw_logo_url
+                }
+            }
         } else {
-            info.logo
+            raw_logo_url
         };
-        match cl.get("position").and_then(Value::as_str).unwrap_or("thumbnail") {
+        match position {
             "thumbnail" => {
                 embed.insert("thumbnail".into(), json!({ "url": logo_url }));
             }
@@ -1596,30 +1673,22 @@ async fn creer_embed_inner(app: &Arc<App>, args: &Value) -> Result<String> {
                 embed.insert("image".into(), json!({ "url": logo_url }));
             }
             "author" => {
-                let mut author = Map::new();
-                if let Some(an) = data_to_use.get("authorName").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                    author.insert("name".into(), json!(replace_variables(an, variables)));
-                    if let Some(u) = data_to_use.get("authorUrl").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-                        author.insert("url".into(), json!(u));
-                    }
-                } else {
-                    author.insert("name".into(), json!(format!("{} - {}", info.symbol.to_uppercase(), info.name)));
+                if data_to_use.get("authorName").and_then(Value::as_str).is_none_or(str::is_empty) {
+                    data_to_use.insert("authorName".into(), json!(format!("{} - {}", info.symbol.to_uppercase(), info.name)));
                 }
-                author.insert("icon_url".into(), json!(logo_url));
-                embed.insert("author".into(), Value::Object(author));
+                data_to_use.insert("authorIcon".into(), json!(logo_url));
             }
-            "footer" if data_to_use.get("footerText").and_then(Value::as_str).is_none_or(str::is_empty) => {
-                embed.insert(
-                    "footer".into(),
-                    json!({ "text": format!("{} | cryptologos.cc", info.symbol.to_uppercase()), "icon_url": logo_url }),
-                );
+            "footer" => {
+                if data_to_use.get("footerText").and_then(Value::as_str).is_none_or(str::is_empty) {
+                    data_to_use.insert("footerText".into(), json!(format!("{} | cryptologos.cc", info.symbol.to_uppercase())));
+                }
+                data_to_use.insert("footerIcon".into(), json!(logo_url));
             }
             _ => {}
         }
     }
 
     // Conversion automatique SVG → PNG pour authorIcon & footerIcon
-    let mut attachments: Vec<FilePart> = Vec::new();
     for key in ["authorIcon", "footerIcon"] {
         if let Some(url) = data_to_use.get(key).and_then(Value::as_str).filter(|s| !s.trim().is_empty()).map(str::to_string)
             && is_svg_url(&url)
@@ -1694,7 +1763,14 @@ async fn creer_embed_inner(app: &Arc<App>, args: &Value) -> Result<String> {
             let title = chart["title"].as_str().unwrap_or("");
             let data: Vec<f64> =
                 chart["data"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
-            let ascii = generate_ascii_chart(ctype, &data);
+            let labels: Vec<String> = chart["labels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect();
+            let ascii = generate_ascii_chart(ctype, &data, &labels);
             processed_fields.push(json!({
                 "name": format!("📊 {title}"),
                 "value": ascii,
@@ -1725,13 +1801,15 @@ async fn creer_embed_inner(app: &Arc<App>, args: &Value) -> Result<String> {
     }
 
     for field in &mut processed_fields {
-        let name = replace_variables(field["name"].as_str().unwrap_or(""), variables);
+        let name = truncate_string(&replace_variables(field["name"].as_str().unwrap_or(""), variables), FIELD_NAME_MAX);
         let raw_val = field["value"].as_str().unwrap_or("");
-        let value = if auto_table && raw_val.contains('|') {
-            raw_val.to_string()
+        let resolved = replace_variables(raw_val, variables);
+        let value = if auto_table && resolved.contains('|') {
+            parse_table_formatted(&resolved)
         } else {
-            replace_variables(raw_val, variables)
+            resolved
         };
+        let value = truncate_string(&value, FIELD_VALUE_MAX);
         let inline = field["inline"].as_bool().unwrap_or(false);
         *field = json!({ "name": name, "value": value, "inline": inline });
     }
@@ -1759,6 +1837,10 @@ async fn creer_embed_inner(app: &Arc<App>, args: &Value) -> Result<String> {
         processed_fields.push(json!({ "name": "🪙 Crypto-monnaies", "value": lines.join("\n"), "inline": false }));
     }
 
+    if processed_fields.len() > FIELDS_MAX {
+        processed_fields.truncate(FIELDS_MAX);
+        warnings.push(format!("⚠️ Champs limités à {FIELDS_MAX} (limite Discord)."));
+    }
     if !processed_fields.is_empty() {
         embed.insert("fields".into(), Value::Array(processed_fields.clone()));
     }
@@ -2319,9 +2401,15 @@ mod tests {
 
     #[test]
     fn sparkline_et_progression() {
-        assert_eq!(generate_ascii_chart("sparkline", &[0.0, 5.0, 10.0]), "```\n▁▅█\n```");
-        assert_eq!(generate_ascii_chart("sparkline", &[5.0, 5.0, 5.0]), "```\n▁▁▁\n```");
-        assert_eq!(generate_ascii_chart("bar", &[1.0, 2.0]), "Graphique non supporté");
+        assert_eq!(generate_ascii_chart("sparkline", &[0.0, 5.0, 10.0], &[]), "```\n▁▅█\n```");
+        assert_eq!(generate_ascii_chart("sparkline", &[5.0, 5.0, 5.0], &[]), "```\n▁▁▁\n```");
+        let bar = generate_ascii_chart("bar", &[50.0, 100.0], &["A".into(), "B".into()]);
+        assert!(bar.contains("A │ ██████░░░░░░ 50") && bar.contains("B │ ████████████ 100"), "{bar}");
+        let line = generate_ascii_chart("line", &[10.0, 50.0, 90.0], &[]);
+        assert!(line.contains("min: 10 | max: 90 | Δ +80"), "{line}");
+        let pie = generate_ascii_chart("pie", &[25.0, 75.0], &["X".into(), "Y".into()]);
+        assert!(pie.contains("• X: 25.0% (25)") && pie.contains("• Y: 75.0% (75)"), "{pie}");
+        assert_eq!(generate_ascii_chart("unknown", &[1.0, 2.0], &[]), "Graphique non supporté");
         assert_eq!(create_progress_bar(50.0, 100.0, 10), "█████░░░░░");
         assert_eq!(create_progress_bar(10.0, 0.0, 5), "░░░░░");
     }

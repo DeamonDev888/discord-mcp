@@ -265,8 +265,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
 
 [[package]]
-name = "discord-mcp"
-version = "3.0.0"
+name = "discord-mcp-server"
+version = "3.0.1"
 dependencies = [
  "chrono",
  "futures-util",

@@ -1553,48 +1553,57 @@
                                                               "description":  "Système de mise en page"
                                                           },
                                                "cryptoLogo":  {
-                                                                  "type":  "object",
-                                                                  "properties":  {
-                                                                                     "symbol":  {
-                                                                                                    "type":  "string",
-                                                                                                    "description":  "Symbole crypto (BTC, ETH, SOL, etc.) - utilise list_images() en interne"
-                                                                                                },
-                                                                                     "position":  {
-                                                                                                      "type":  "string",
-                                                                                                      "enum":  [
-                                                                                                                   "thumbnail",
-                                                                                                                   "author",
-                                                                                                                   "footer",
-                                                                                                                   "image"
-                                                                                                               ],
-                                                                                                      "default":  "thumbnail",
-                                                                                                      "description":  "Position: thumbnail (haut-droite), author (haut-gauche), image (bas), footer (bas-gauche)"
-                                                                                                  },
-                                                                                     "size":  {
-                                                                                                  "type":  "string",
-                                                                                                  "enum":  [
-                                                                                                               "small",
-                                                                                                               "medium",
-                                                                                                               "large"
-                                                                                                           ],
-                                                                                                  "default":  "medium",
-                                                                                                  "description":  "Taille du logo (note: Discord redimensionne automatiquement selon la position)"
-                                                                                              },
-                                                                                     "format":  {
-                                                                                                    "type":  "string",
-                                                                                                    "enum":  [
-                                                                                                                 "png",
-                                                                                                                 "svg"
-                                                                                                             ],
-                                                                                                    "default":  "png",
-                                                                                                    "description":  "Format de l\u0027image"
-                                                                                                }
-                                                                                 },
-                                                                  "required":  [
-                                                                                   "symbol"
-                                                                               ],
-                                                                  "additionalProperties":  false,
-                                                                  "description":  "RACCOURCI AUTO: Logo crypto depuis cryptologos.cc (évite d\u0027utiliser list_images séparément). Remplace le paramètre d\u0027image correspondant à la position."
+                                                                  "anyOf":  [
+                                                                                {
+                                                                                    "type":  "string",
+                                                                                    "minLength":  1
+                                                                                },
+                                                                                {
+                                                                                    "type":  "object",
+                                                                                    "properties":  {
+                                                                                                       "symbol":  {
+                                                                                                                      "type":  "string",
+                                                                                                                      "description":  "Symbole crypto (BTC, ETH, SOL, etc.) - utilise list_images() en interne"
+                                                                                                                  },
+                                                                                                       "position":  {
+                                                                                                                        "type":  "string",
+                                                                                                                        "enum":  [
+                                                                                                                                     "thumbnail",
+                                                                                                                                     "author",
+                                                                                                                                     "footer",
+                                                                                                                                     "image"
+                                                                                                                                 ],
+                                                                                                                        "default":  "thumbnail",
+                                                                                                                        "description":  "Position: thumbnail (haut-droite), author (haut-gauche), image (bas), footer (bas-gauche)"
+                                                                                                                    },
+                                                                                                       "size":  {
+                                                                                                                    "type":  "string",
+                                                                                                                    "enum":  [
+                                                                                                                                 "small",
+                                                                                                                                 "medium",
+                                                                                                                                 "large"
+                                                                                                                             ],
+                                                                                                                    "default":  "medium",
+                                                                                                                    "description":  "Taille du logo (note: Discord redimensionne automatiquement selon la position)"
+                                                                                                                },
+                                                                                                       "format":  {
+                                                                                                                      "type":  "string",
+                                                                                                                      "enum":  [
+                                                                                                                                   "png",
+                                                                                                                                   "svg"
+                                                                                                                               ],
+                                                                                                                      "default":  "png",
+                                                                                                                      "description":  "Format de l\u0027image"
+                                                                                                                  }
+                                                                                                   },
+                                                                                    "required":  [
+                                                                                                     "symbol"
+                                                                                                 ],
+                                                                                    "additionalProperties":  false,
+                                                                                    "description":  "RACCOURCI AUTO: Logo crypto depuis cryptologos.cc (évite d\u0027utiliser list_images séparément). Remplace le paramètre d\u0027image correspondant à la position."
+                                                                                }
+                                                                            ],
+                                                                  "description":  "Symbole crypto (ex: \"btc\") ou objet { symbol, position, format }"
                                                               },
                                                "cryptoList":  {
                                                                   "type":  "array",

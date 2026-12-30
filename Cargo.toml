@@ -1,10 +1,23 @@
 [package]
-name = "discord-mcp"
-version = "3.0.0"
+name = "discord-mcp-server"
+version = "3.0.1"
 edition = "2024"
-description = "Serveur MCP Discord en Rust, bâti sur litemcp"
+authors = ["DeamonDev888"]
+description = "Serveur MCP Discord natif en Rust (LiteMCP) — 25 outils stricts, passerelle WebSocket temps réel, embeds avancés & SVG->PNG"
 license = "MIT"
-publish = false
+readme = "README.md"
+repository = "https://github.com/DeamonDev888/discord-mcp"
+homepage = "https://github.com/DeamonDev888/discord-mcp"
+keywords = ["mcp", "discord", "litemcp", "bot", "ai"]
+categories = ["command-line-utilities", "web-programming"]
+include = [
+    "src/**",
+    "assets/**",
+    "contract/tools.json",
+    "README.md",
+    "LICENSE",
+    "Cargo.toml",
+]
 
 [dependencies]
 chrono = "0.4.46"
