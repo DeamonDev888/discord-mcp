@@ -1,6 +1,6 @@
 [package]
 name = "discord-mcp-server"
-version = "3.0.1"
+version = "3.1.0"
 edition = "2024"
 authors = ["DeamonDev888"]
 description = "Serveur MCP Discord natif en Rust (LiteMCP) — 25 outils stricts, passerelle WebSocket temps réel, embeds avancés & SVG->PNG"
@@ -53,4 +53,5 @@ debug = false
 
 [profile.release]
 strip = true
-lto = "thin"
+lto = "fat"
+codegen-units = 1

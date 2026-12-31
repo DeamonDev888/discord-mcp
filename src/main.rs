@@ -39,23 +39,42 @@ fn run() -> Result<(), AnyError> {
 
 /// `--env-file CHEMIN`, sinon `.env` du dossier courant. L'environnement réel reste prioritaire.
 fn load_env() -> Result<(), AnyError> {
-    let mut args = std::env::args().skip(1);
-    let mut file: Option<PathBuf> = None;
-    while let Some(arg) = args.next() {
-        if arg == "--env-file" {
-            file = Some(args.next().ok_or("--env-file attend un chemin")?.into());
-        } else if let Some(path) = arg.strip_prefix("--env-file=") {
-            file = Some(path.into());
-        } else {
-            return Err(format!("option inconnue : {arg}\nUsage : discord-mcp [--env-file CHEMIN]").into());
-        }
+    let Options { env_file, port } = parse_args(std::env::args().skip(1))?;
+    // Posé avant le `.env` : la ligne de commande prime sur l'environnement et sur le fichier.
+    if let Some(port) = port {
+        // Sûr ici : exécuté avant la création du runtime Tokio et de tout thread secondaire.
+        unsafe { std::env::set_var("FASTMCP_PORT", port) };
     }
-    match file {
+    match env_file {
         Some(path) => load_env_file(&path)?,
         None if PathBuf::from(".env").exists() => load_env_file(&PathBuf::from(".env"))?,
         None => {}
     }
     Ok(())
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct Options {
+    env_file: Option<PathBuf>,
+    port: Option<String>,
+}
+
+fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Options, AnyError> {
+    let mut options = Options::default();
+    while let Some(arg) = args.next() {
+        if arg == "--env-file" {
+            options.env_file = Some(args.next().ok_or("--env-file attend un chemin")?.into());
+        } else if let Some(path) = arg.strip_prefix("--env-file=") {
+            options.env_file = Some(path.into());
+        } else if arg == "--port" {
+            options.port = Some(args.next().ok_or("--port attend un numéro")?);
+        } else if let Some(port) = arg.strip_prefix("--port=") {
+            options.port = Some(port.into());
+        } else {
+            return Err(format!("option inconnue : {arg}\nUsage : discord-mcp [--port N] [--env-file CHEMIN]").into());
+        }
+    }
+    Ok(options)
 }
 
 /// Lecteur `.env` tolérant (BOM UTF-8, commentaires, valeurs non quotées façon `dotenv` Node).
@@ -103,4 +122,23 @@ fn init_logs(config: &Config) -> Result<(), AnyError> {
         .with(tracing_subscriber::fmt::layer().with_ansi(false).with_writer(std::sync::Mutex::new(file)).with_filter(filter()))
         .init();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Options, AnyError> {
+        parse_args(args.iter().map(|a| a.to_string()))
+    }
+
+    #[test]
+    fn options_en_ligne_de_commande() {
+        let attendu = Options { env_file: Some("a.env".into()), port: Some("3210".into()) };
+        assert_eq!(parse(&["--port", "3210", "--env-file", "a.env"]).unwrap(), attendu);
+        assert_eq!(parse(&["--port=3210", "--env-file=a.env"]).unwrap(), attendu);
+        assert_eq!(parse(&[]).unwrap(), Options::default());
+        assert!(parse(&["--port"]).is_err());
+        assert!(parse(&["--inconnu"]).is_err());
+    }
 }

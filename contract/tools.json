@@ -1056,7 +1056,12 @@
                                                                                                                            "Secondary",
                                                                                                                            "Success",
                                                                                                                            "Danger",
-                                                                                                                           "Link"
+                                                                                                                           "Link",
+                                                                                                                           "primary",
+                                                                                                                           "secondary",
+                                                                                                                           "success",
+                                                                                                                           "danger",
+                                                                                                                           "link"
                                                                                                                        ],
                                                                                                               "default":  "Primary",
                                                                                                               "description":  "Style du bouton (Link = pour action=\u0027link\u0027, auto-détecté sinon)"
@@ -1136,8 +1141,7 @@
                                                                                                                }
                                                                                             },
                                                                              "required":  [
-                                                                                              "label",
-                                                                                              "custom_id"
+                                                                                              "label"
                                                                                           ],
                                                                              "additionalProperties":  false
                                                                          },
@@ -1303,7 +1307,6 @@
                                                                                                                 }
                                                                                                  },
                                                                                   "required":  [
-                                                                                                   "fieldIndex",
                                                                                                    "label",
                                                                                                    "value",
                                                                                                    "max"
@@ -1655,7 +1658,103 @@
                                                             "type":  "boolean",
                                                             "default":  false,
                                                             "description":  "Mode léger rapide (titre, description, couleur, auteur/footer, champs simples)"
-                                                        }
+                                                        },
+                                               "status":  {
+                                                              "type":  "string",
+                                                              "enum":  [
+                                                                           "live",
+                                                                           "success",
+                                                                           "warning",
+                                                                           "error",
+                                                                           "info",
+                                                                           "maintenance"
+                                                                       ],
+                                                              "description":  "Badge de statut automatique (préfixe titre + couleur par défaut)"
+                                                          },
+                                               "metrics":  {
+                                                               "type":  "array",
+                                                               "minItems":  1,
+                                                               "maxItems":  15,
+                                                               "items":  {
+                                                                             "type":  "object",
+                                                                             "additionalProperties":  false,
+                                                                             "properties":  {
+                                                                                                "label":  {
+                                                                                                              "type":  "string",
+                                                                                                              "minLength":  1,
+                                                                                                              "description":  "Nom de la métrique"
+                                                                                                          },
+                                                                                                "value":  {
+                                                                                                              "anyOf":  [
+                                                                                                                            {
+                                                                                                                                "type":  "string"
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "type":  "number"
+                                                                                                                            }
+                                                                                                                        ],
+                                                                                                              "description":  "Valeur affichée"
+                                                                                                          },
+                                                                                                "delta":  {
+                                                                                                              "type":  "string",
+                                                                                                              "description":  "Variation (ex: +4.2%)"
+                                                                                                          },
+                                                                                                "trend":  {
+                                                                                                              "type":  "string",
+                                                                                                              "enum":  [
+                                                                                                                           "up",
+                                                                                                                           "down",
+                                                                                                                           "neutral"
+                                                                                                                       ],
+                                                                                                              "description":  "Tendance visuelle"
+                                                                                                          },
+                                                                                                "inline":  {
+                                                                                                               "type":  "boolean",
+                                                                                                               "default":  true,
+                                                                                                               "description":  "Affichage en ligne (défaut true)"
+                                                                                                           }
+                                                                                            },
+                                                                             "required":  [
+                                                                                              "label",
+                                                                                              "value"
+                                                                                          ]
+                                                                         },
+                                                               "description":  "Cartes KPI inline avec badges de tendance (🟢 ▲ / 🔴 ▼ / ⚪ •)"
+                                                           },
+                                               "checklist":  {
+                                                                 "type":  "array",
+                                                                 "minItems":  1,
+                                                                 "maxItems":  25,
+                                                                 "items":  {
+                                                                               "type":  "object",
+                                                                               "additionalProperties":  false,
+                                                                               "properties":  {
+                                                                                                  "label":  {
+                                                                                                                "type":  "string",
+                                                                                                                "minLength":  1,
+                                                                                                                "description":  "Intitulé de la tâche"
+                                                                                                            },
+                                                                                                  "done":  {
+                                                                                                               "type":  "boolean",
+                                                                                                               "default":  false,
+                                                                                                               "description":  "Tâche terminée"
+                                                                                                           },
+                                                                                                  "note":  {
+                                                                                                               "type":  "string",
+                                                                                                               "description":  "Note courte optionnelle"
+                                                                                                           }
+                                                                                              },
+                                                                               "required":  [
+                                                                                                "label"
+                                                                                            ]
+                                                                           },
+                                                                 "description":  "Liste de tâches avec barre de progression automatique"
+                                                             },
+                                               "checklistTitle":  {
+                                                                      "type":  "string",
+                                                                      "minLength":  1,
+                                                                      "description":  "Titre du champ checklist (défaut: ☑️ Checklist)"
+                                                                  }
                                            },
                             "additionalProperties":  false,
                             "$schema":  "http://json-schema.org/draft-07/schema#"

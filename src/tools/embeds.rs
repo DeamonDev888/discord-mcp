@@ -254,21 +254,35 @@ pub(crate) fn parse_color(val: &Value, default_color: u32) -> Option<u32> {
     if s.is_empty() {
         return None;
     }
-    if let Some(hex) = s.strip_prefix('#') {
+    if let Some(hex) = s.strip_prefix('#').or_else(|| s.strip_prefix("0x")).or_else(|| s.strip_prefix("0X")) {
+        if hex.len() == 3 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            let expanded: String = hex.chars().flat_map(|c| [c, c]).collect();
+            return u32::from_str_radix(&expanded, 16).ok().map(|c| c & 0x00FF_FFFF);
+        }
         return u32::from_str_radix(hex, 16).ok().map(|c| c & 0x00FF_FFFF);
     }
     let upper = s.to_uppercase().replace(' ', "_");
     let mapped = match upper.as_str() {
         "RED" => 0xe74c3c,
+        "CRIMSON" => 0xdc143c,
         "GREEN" => 0x2ecc71,
+        "EMERALD" => 0x10b981,
+        "MINT" => 0x3eb489,
         "BLUE" => 0x3498db,
+        "INDIGO" => 0x6366f1,
         "YELLOW" => 0xf1c40f,
+        "GOLD" => 0xf59e0b,
+        "AMBER" => 0xd97706,
         "PURPLE" => 0x9b59b6,
         "ORANGE" => 0xe67e22,
-        "AQUA" => 0x1abc9c,
+        "AQUA" | "TEAL" => 0x1abc9c,
+        "CYAN" | "NEON" => 0x00f5ff,
+        "PINK" | "ROSE" => 0xf43f5e,
+        "CYBERPUNK" => 0xff00ff,
+        "SLATE" => 0x64748b,
         "WHITE" => 0xffffff,
         "BLACK" => 0x000000,
-        "BLURPLE" => 0x5865f2,
+        "BLURPLE" | "DISCORD" => 0x5865f2,
         _ => default_color,
     };
     Some(mapped)
@@ -518,6 +532,76 @@ fn adapt_link_for_user(link: &Value, user_id: &str) -> String {
         url.to_string()
     };
     format!("[{label}]({adapted})")
+}
+
+fn status_preset(status: &str) -> Option<(&'static str, u32)> {
+    match status.to_lowercase().as_str() {
+        "live" => Some(("🟢 LIVE", 0x22c55e)),
+        "success" => Some(("✅ SUCCÈS", 0x10b981)),
+        "warning" => Some(("🟡 ALERTE", 0xf59e0b)),
+        "error" => Some(("🔴 ERREUR", 0xef4444)),
+        "info" => Some(("🔵 INFO", 0x3b82f6)),
+        "maintenance" => Some(("🛠️ MAINTENANCE", 0x8b5cf6)),
+        _ => None,
+    }
+}
+
+fn build_metric_fields(metrics: &[Value]) -> Vec<Value> {
+    metrics
+        .iter()
+        .filter_map(|m| {
+            let label = m["label"].as_str()?.trim();
+            let value = m["value"].as_str().map(str::to_string).unwrap_or_else(|| m["value"].to_string());
+            if label.is_empty() {
+                return None;
+            }
+            let badge = match m["trend"].as_str().unwrap_or("").to_lowercase().as_str() {
+                "up" => "🟢 ▲",
+                "down" => "🔴 ▼",
+                "neutral" => "⚪ •",
+                _ => "",
+            };
+            let delta = m["delta"].as_str().map(str::trim).filter(|s| !s.is_empty());
+            let line2 = match (badge.is_empty(), delta) {
+                (false, Some(d)) => format!("\n{badge} `{d}`"),
+                (false, None) => format!("\n{badge}"),
+                (true, Some(d)) => format!("\n`{d}`"),
+                (true, None) => String::new(),
+            };
+            let inline = m.get("inline").and_then(Value::as_bool).unwrap_or(true);
+            Some(json!({
+                "name": label,
+                "value": format!("**`{value}`**{line2}"),
+                "inline": inline
+            }))
+        })
+        .collect()
+}
+
+fn build_checklist_field(items: &[Value], title: Option<&str>) -> Option<Value> {
+    if items.is_empty() {
+        return None;
+    }
+    let total = items.len();
+    let done_count = items.iter().filter(|i| js::flag(i, "done")).count();
+    let bar = create_progress_bar(done_count as f64, total as f64, 12);
+    let pct = ((done_count as f64 / total as f64) * 100.0).round() as usize;
+    let mut lines = Vec::with_capacity(total + 2);
+    lines.push(format!("`{bar}` **{pct}%** ({done_count}/{total})"));
+    for item in items {
+        let icon = if js::flag(item, "done") { "✅" } else { "⬜" };
+        let lbl = item["label"].as_str().unwrap_or("");
+        let note = item["note"].as_str().map(str::trim).filter(|s| !s.is_empty());
+        match note {
+            Some(n) => lines.push(format!("{icon} {lbl} — *{n}*")),
+            None => lines.push(format!("{icon} {lbl}")),
+        }
+    }
+    Some(json!({
+        "name": title.unwrap_or("☑️ Checklist"),
+        "value": lines.join("\n"),
+        "inline": false
+    }))
 }
 
 fn parse_emoji(raw: &str) -> Value {
@@ -1591,6 +1675,22 @@ async fn creer_embed_inner(app: &Arc<App>, args: &Value) -> Result<String> {
     let mut warnings: Vec<String> = Vec::new();
     let mut embed = Map::new();
 
+    // Preset statut (badge + couleur par défaut si aucune couleur/thème)
+    if let Some(status_str) = js::text(args, "status")
+        && let Some((badge, status_color)) = status_preset(status_str)
+    {
+        if let Some(t) = data_to_use.get("title").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string) {
+            if !t.contains(badge) {
+                data_to_use.insert("title".into(), json!(format!("{badge} │ {t}")));
+            }
+        } else {
+            data_to_use.insert("title".into(), json!(badge));
+        }
+        if data_to_use.get("color").is_none_or(|v| !js::truthy(v)) {
+            data_to_use.insert("color".into(), json!(status_color));
+        }
+    }
+
     if let Some(t) = data_to_use.get("title").and_then(Value::as_str).filter(|s| !s.is_empty()) {
         embed.insert("title".into(), json!(replace_variables(t, variables)));
     }
@@ -1754,8 +1854,18 @@ async fn creer_embed_inner(app: &Arc<App>, args: &Value) -> Result<String> {
         embed.insert("footer".into(), Value::Object(footer));
     }
 
-    // Fields + charts + adaptiveLinks + progressBars + cryptoList
+    // Fields + metrics + checklist + charts + adaptiveLinks + progressBars + cryptoList
     let mut processed_fields = data_to_use.get("fields").and_then(Value::as_array).cloned().unwrap_or_default();
+
+    if let Some(metrics) = args.get("metrics").and_then(Value::as_array).filter(|a| !a.is_empty()) {
+        processed_fields.extend(build_metric_fields(metrics));
+    }
+
+    if let Some(items) = args.get("checklist").and_then(Value::as_array).filter(|a| !a.is_empty())
+        && let Some(field) = build_checklist_field(items, js::text(args, "checklistTitle"))
+    {
+        processed_fields.push(field);
+    }
 
     if let Some(charts) = args.get("charts").and_then(Value::as_array) {
         for chart in charts {
@@ -1935,11 +2045,11 @@ async fn creer_embed_inner(app: &Arc<App>, args: &Value) -> Result<String> {
                 comp.insert("style".into(), json!(5));
                 comp.insert("url".into(), json!(url));
             } else {
-                let style = match btn["style"].as_str().unwrap_or("Primary") {
-                    "Secondary" => 2,
-                    "Success" => 3,
-                    "Danger" => 4,
-                    "Link" => 5,
+                let style = match btn["style"].as_str().unwrap_or("Primary").to_lowercase().as_str() {
+                    "secondary" => 2,
+                    "success" => 3,
+                    "danger" => 4,
+                    "link" => 5,
                     _ => 1,
                 };
                 comp.insert("style".into(), json!(style));
@@ -2412,6 +2522,30 @@ mod tests {
         assert_eq!(generate_ascii_chart("unknown", &[1.0, 2.0], &[]), "Graphique non supporté");
         assert_eq!(create_progress_bar(50.0, 100.0, 10), "█████░░░░░");
         assert_eq!(create_progress_bar(10.0, 0.0, 5), "░░░░░");
+    }
+
+    #[test]
+    fn metrics_checklist_et_status() {
+        assert_eq!(parse_color(&json!("#f0a"), 0), Some(0xff00aa));
+        assert_eq!(parse_color(&json!("0x10b981"), 0), Some(0x10b981));
+        assert_eq!(parse_color(&json!("emerald"), 0), Some(0x10b981));
+        assert_eq!(status_preset("live"), Some(("🟢 LIVE", 0x22c55e)));
+
+        let kpis = build_metric_fields(&[
+            json!({"label": "BTC", "value": "$95,420", "delta": "+4.2%", "trend": "up"}),
+            json!({"label": "ETH", "value": "$3,410", "delta": "-0.8%", "trend": "down"}),
+        ]);
+        assert_eq!(kpis.len(), 2);
+        assert!(kpis[0]["value"].as_str().unwrap().contains("🟢 ▲ `+4.2%`"));
+        assert!(kpis[1]["value"].as_str().unwrap().contains("🔴 ▼ `-0.8%`"));
+
+        let cl = build_checklist_field(
+            &[json!({"label": "Build", "done": true}), json!({"label": "Deploy", "done": false})],
+            Some("🚀 Déploiement"),
+        )
+        .unwrap();
+        assert_eq!(cl["name"], "🚀 Déploiement");
+        assert!(cl["value"].as_str().unwrap().contains("**50%** (1/2)"));
     }
 
     #[test]

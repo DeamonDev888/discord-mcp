@@ -49,9 +49,18 @@ Variables principales :
 .\start_server.ps1
 # Ou sur un port spécifique :
 .\start_server.ps1 -Port 3149
+# Port en ligne de commande avec le binaire seul (prime sur FASTMCP_PORT) :
+.\target\release\discord-mcp.exe --port 3210
 # Ou avec un fichier .env explicite :
 .\start_server.ps1 -EnvFile "C:\chemin\vers\.env"
 ```
+
+### Depuis MCP Control
+
+La Boutique de [MCP Control](https://github.com/DeamonDev888/mcp-control) installe le binaire de la dernière
+release (port 3210 et suivants). Renseigner `DISCORD_TOKEN` à l'installation. Si un autre serveur utilise déjà
+le même bot, mettre `DISCORD_GATEWAY=off` sur l'un des deux pour éviter que les boutons et menus soient traités
+deux fois.
 
 ### Au démarrage de Windows
 
