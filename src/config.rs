@@ -13,6 +13,8 @@ pub struct Config {
     pub endpoint: String,
     pub home: PathBuf,
     pub gateway: bool,
+    /// Liens de posts X envoyés en fixupx.com, dont Discord affiche l'aperçu. `FIXUP_X_LINKS`, actif par défaut.
+    pub fixup_x_links: bool,
     pub api_base: String,
 }
 
@@ -52,6 +54,7 @@ impl Config {
                 None => env::current_dir()?,
             },
             gateway: var("DISCORD_GATEWAY").is_none_or(|v| !matches!(v.to_lowercase().as_str(), "off" | "0" | "false")),
+            fixup_x_links: var("FIXUP_X_LINKS").is_none_or(|v| !matches!(v.to_lowercase().as_str(), "off" | "0" | "false")),
             api_base: var("DISCORD_API_BASE").unwrap_or_else(|| "https://discord.com/api/v10".into()),
         })
     }

@@ -37,6 +37,7 @@ Variables principales :
 | `FASTMCP_ENDPOINT` | `/mcp` | Route MCP |
 | `DISCORD_MCP_HOME` | dossier courant | Racine des dossiers `data/`, `logs/`, `cache/` et `discord-status.json` |
 | `DISCORD_GATEWAY` | `on` | `off` / `0` / `false` pour désactiver la passerelle WebSocket |
+| `FIXUP_X_LINKS` | `on` | Envoie les liens de posts `x.com` / `twitter.com` en `fixupx.com` (`off` pour les laisser ; écart voulu avec Node) |
 | `ADMIN_USER_ID` | — | Identifiant administrateur |
 | `SENTINEL_CHANNEL_ID` | `1460428956518846466` | Canal Sentinel par défaut |
 | `LOG_LEVEL` | `info` | Niveau de log (`error`, `warn`, `info`, `debug`, `trace`) |

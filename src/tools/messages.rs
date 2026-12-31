@@ -6,8 +6,12 @@ use crate::{
     tools::resolve::{self, ResolveInput},
 };
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use regex::Regex;
 use serde_json::{Map, Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 #[allow(dead_code)]
 pub async fn run(app: &Arc<App>, args: &Value) -> Result<String> {
@@ -86,9 +90,15 @@ async fn send_inner(app: &Arc<App>, args: &Value) -> Result<String> {
         return Ok("❌ channelId ou userId requis pour envoyer".into());
     };
 
-    let Some(payload) = build_send_payload(args)? else {
+    let Some(mut payload) = build_send_payload(args)? else {
         return Ok("❌ content requis pour envoyer".into());
     };
+
+    if app.config.fixup_x_links
+        && let Some(content) = payload["content"].as_str()
+    {
+        payload["content"] = json!(fixup_x_links(content));
+    }
 
     let msg = app.send_message(&target_channel_id, &payload, &[]).await?;
     Ok(format!("✅ Message envoyé | ID: {}", msg["id"].as_str().unwrap_or("")))
@@ -296,6 +306,14 @@ async fn reactions_inner(app: &Arc<App>, args: &Value) -> Result<String> {
     }
 }
 
+/// Remplace `x.com` et `twitter.com` par `fixupx.com` dans les liens de posts ; les autres liens restent.
+fn fixup_x_links(content: &str) -> std::borrow::Cow<'_, str> {
+    static POST: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/((?:i/web|\w+)/status/\d+)").expect("regex valide")
+    });
+    POST.replace_all(content, "https://fixupx.com/$1")
+}
+
 fn build_send_payload(args: &Value) -> Result<Option<Value>> {
     let mut body = Map::new();
     let fwd_ch = js::text(args, "forwardFromChannelId");
@@ -466,6 +484,17 @@ fn encode_reaction_emoji(emoji: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn liens_de_posts_x_en_fixupx() {
+        assert_eq!(
+            fixup_x_links("a https://x.com/bob/status/12?s=20 b <http://www.twitter.com/i/web/status/3>"),
+            "a https://fixupx.com/bob/status/12?s=20 b <https://fixupx.com/i/web/status/3>"
+        );
+        for inchange in ["https://x.com/bob", "https://fixupx.com/bob/status/1", "https://box.com/bob/status/1"] {
+            assert_eq!(fixup_x_links(inchange), inchange);
+        }
+    }
 
     #[test]
     fn formatage_historique_texte_et_json() {
